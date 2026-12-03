@@ -1,70 +1,106 @@
 local fluid = require(script.Parent.Parent.fluid)
 local jecs = require(script.Parent.Parent.jecs)
 local jecs_utils = require(script.Parent.Parent.jecs_utils)
+local view = require(script.Parent.Parent.view)
 
 local source = fluid.source
 local read = fluid.read
 local cleanup = fluid.cleanup
 local effect = fluid.effect
 
-local exports = {
-	world = (nil :: any) :: jecs.World,
-}
+local exports = {}
 
+--- All entities that match a query. The source keeps one array and changes it, don't change or keep it.
 function use_query<T...>(query: fluid.UsedAs<jecs.Query<...any>?>?): () -> { jecs.Entity }
 	local entities = {} :: { jecs.Entity }
-	local entity_map = {} :: { [jecs.Entity]: number }
+	local rows = {} :: { [jecs.Entity]: number }
 
 	local state = source(entities)
 
+	local function insert(entity: jecs.Entity)
+		table.insert(entities, entity)
+		rows[entity] = #entities
+	end
+
+	local function take(entity: jecs.Entity)
+		local row = rows[entity]
+		rows[entity] = nil
+		local last = table.remove(entities) :: jecs.Entity
+		if last ~= entity then
+			entities[row] = last
+			rows[last] = row
+		end
+	end
+
 	effect(function()
-		local query = read(query)
+		local bound = read(query)
 
 		table.clear(entities)
-		table.clear(entity_map)
-		if not query then
+		table.clear(rows)
+		if not bound then
 			state(entities)
 			return
 		end
-		for entity in query:iter() do
-			table.insert(entities, entity)
-			entity_map[entity] = #entities
-		end
-		state(entities)
 
-		local monitor = jecs_utils.monitor(query)
-		monitor.added(function(entity)
-			if entity_map[entity] then
+		-- who left is taken out a moment later, together, and not at all if it came back
+		local alive = true
+		local queue = {} :: { jecs.Entity }
+		local leaving = {} :: { [jecs.Entity]: true }
+
+		local function flush()
+			if not alive then
 				return
 			end
-			table.insert(entities, entity)
-			entity_map[entity] = #entities
-			state(entities)
+			local changed = false
+			for _, entity in queue do
+				if leaving[entity] then
+					leaving[entity] = nil
+					take(entity)
+					changed = true
+				end
+			end
+			table.clear(queue)
+			if changed then
+				state(entities)
+			end
+		end
+
+		local monitor = jecs_utils.monitor(bound)
+		cleanup(function()
+			alive = false
+			monitor.disconnect()
+		end)
+
+		monitor.added(function(entity)
+			if not alive then
+				return
+			end
+			if leaving[entity] then
+				leaving[entity] = nil
+			elseif not rows[entity] then
+				insert(entity)
+				state(entities)
+			end
 		end)
 
 		monitor.removed(function(entity)
-			task.defer(function()
-				local index = entity_map[entity]
-				if not index then
-					return
-				end
-				entity_map[entity] = nil
-				local latest = table.remove(entities)
-				if not latest then
-					state(entities)
-					return
-				end
-				if latest == entity then
-					state(entities)
-					return
-				end
-				entities[index] = latest
-				entity_map[latest] = index
-				state(entities)
-			end)
+			if not alive or not rows[entity] or leaving[entity] then
+				return
+			end
+			if #queue == 0 then
+				task.defer(flush)
+			end
+			leaving[entity] = true
+			table.insert(queue, entity)
 		end)
 
-		cleanup(monitor.disconnect)
+		-- after listening, so that nothing between is missed
+		for entity in view(bound):iter() do
+			if not rows[entity] then
+				insert(entity)
+			end
+		end
+		state(entities)
 	end)
 
 	return state

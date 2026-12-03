@@ -24,6 +24,7 @@ local jecs_fluid = {
 	__world = nil :: jecs.World?,
 }
 
+--- Sets the world of the entity hooks. Hooks that are mounted stay on theirs, query hooks use the world of their query.
 function jecs_fluid.world(world: jecs.World)
 	if jecs_utils.__world ~= world then
 		jecs_utils.world(world)
@@ -31,9 +32,8 @@ function jecs_fluid.world(world: jecs.World)
 
 	use_entity_get.world = world
 	use_entity_has.world = world
-	use_query_first.world = world
-	use_query.world = world
 	use_target.world = world
+	jecs_fluid.__world = world
 end
 
 return jecs_fluid

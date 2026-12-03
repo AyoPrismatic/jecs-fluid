@@ -2,3 +2,4 @@ node_modules
 sourcemap.json
 /modules/DevPackages/
 wally.lock
+/packages/jecs-fluid/Packages/

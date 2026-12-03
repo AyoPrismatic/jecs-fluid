@@ -1,5 +1,6 @@
 local fluid = require(script.Parent.Parent.fluid)
 local jecs = require(script.Parent.Parent.jecs)
+local watch = require(script.Parent.Parent.watch)
 
 local source = fluid.source
 local read = fluid.read
@@ -10,34 +11,42 @@ local exports = {
 	world = (nil :: any) :: jecs.World,
 }
 
-function get_target(entity: fluid.UsedAs<jecs.Entity?>, relation: jecs.Id<any>): jecs.Entity?
-	return read(entity) and exports.world:target(read(entity), relation) or nil
-end
-
+--- The first target of a relation of an entity.
 function use_target<T>(entity: fluid.UsedAs<jecs.Entity?>, relation: jecs.Id<T>)
-	local target = source(get_target(entity, relation))
+	local output = source(nil :: jecs.Entity?)
 
 	effect(function()
-		target(get_target(entity, relation))
-		if not read(entity) then
+		local world = exports.world
+		local subject = read(entity)
+		if not subject then
+			output(nil)
 			return
 		end
 
-		cleanup(exports.world:added(relation, function(added)
-			if added == read(entity) then
-				target(get_target(entity, relation))
-			end
-		end))
-		cleanup(exports.world:removed(relation, function(removed)
-			if removed == read(entity) then
+		local alive, pending = true, false
+		local function update()
+			output(if world:contains(subject) then world:target(subject, relation) else nil)
+		end
+		local function removed()
+			if not pending then
+				pending = true
 				task.defer(function()
-					target(get_target(entity, relation))
+					pending = false
+					if alive then
+						update()
+					end
 				end)
 			end
-		end))
+		end
+
+		cleanup(function()
+			alive = false
+		end)
+		cleanup(watch(world, subject, jecs.pair(relation :: any, jecs.Wildcard), update, removed))
+		update()
 	end)
 
-	return target
+	return output
 end
 
 exports.use_target = use_target

@@ -1,5 +1,6 @@
 local fluid = require(script.Parent.Parent.fluid)
 local jecs = require(script.Parent.Parent.jecs)
+local watch = require(script.Parent.Parent.watch)
 
 local source = fluid.source
 local read = fluid.read
@@ -10,30 +11,42 @@ local exports = {
 	world = (nil :: any) :: jecs.World,
 }
 
-function get_tag(entity: fluid.UsedAs<jecs.Entity?>, tag: jecs.Entity)
-	return if read(entity) then exports.world:has(read(entity), tag) else false
-end
-
-function use_entity_has(entity: fluid.UsedAs<jecs.Entity?>, tag: jecs.Entity)
-	local is_tagged = source(get_tag(entity, tag))
+--- Whether an entity has a tag, component or pair.
+function use_entity_has(entity: fluid.UsedAs<jecs.Entity?>, id: jecs.Id<any>)
+	local output = source(false)
 
 	effect(function()
-		is_tagged(get_tag(entity, tag))
-		cleanup(exports.world:added(tag, function(added)
-			if added == read(entity) then
-				is_tagged(get_tag(entity, tag))
-			end
-		end))
-		cleanup(exports.world:removed(tag, function(removed)
-			if removed == read(entity) then
+		local world = exports.world
+		local subject = read(entity)
+		if not subject then
+			output(false)
+			return
+		end
+
+		local alive, pending = true, false
+		local function update()
+			output(world:contains(subject) and world:has(subject, id))
+		end
+		local function removed()
+			if not pending then
+				pending = true
 				task.defer(function()
-					is_tagged(get_tag(entity, tag))
+					pending = false
+					if alive then
+						update()
+					end
 				end)
 			end
-		end))
+		end
+
+		cleanup(function()
+			alive = false
+		end)
+		cleanup(watch(world, subject, id, update, removed))
+		update()
 	end)
 
-	return is_tagged
+	return output
 end
 
 exports.use_entity_has = use_entity_has

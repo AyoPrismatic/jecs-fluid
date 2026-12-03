@@ -1,10 +1,11 @@
 [package]
-name = "jonhdope/jecs-fluid"
-version = "0.1.6"
+name = "ayoprismatic/jecs-fluid"
+description = "AI-improved fork of jecs-fluid (JonhDope), a Fluid port of jecs-vide. Changes were made with AI assistance; not affiliated with or endorsed by the upstream authors."
+version = "1.0.0"
+authors = ["PepeElToro41 (original jecs-vide)", "JonhDope (jecs-fluid)", "AyoPrismatic (fork, AI-assisted improvements)"]
 registry = "https://github.com/UpliftGames/wally-index"
 realm = "shared"
 exclude = ["**"]
-description = "slightly edited version of jecs-vide to work with fluid"
 include = [
     "default.project.json",
     "src",
@@ -12,10 +13,10 @@ include = [
     "LICENSE",
     "wally.toml",
     "README.md",
-    ".luaurc",
+    "CHANGELOG.md",
 ]
 
 [dependencies]
-fluid = "ffrostfall/fluid@0.6.4"
-jecs = "ukendio/jecs@0.9.0"
-jecs-utils = "pepeeltoro41/jecs-utils@1.1.1"
+fluid = "ayoprismatic/fluid@^1.0.0"
+jecs = "ayoprismatic/jecs@^1.0.0"
+jecs-utils = "ayoprismatic/jecs-utils@^1.0.0"

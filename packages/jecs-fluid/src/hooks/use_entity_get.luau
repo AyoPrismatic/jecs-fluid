@@ -1,5 +1,6 @@
-local jecs = require(script.Parent.Parent.jecs)
 local fluid = require(script.Parent.Parent.fluid)
+local jecs = require(script.Parent.Parent.jecs)
+local watch = require(script.Parent.Parent.watch)
 
 local source = fluid.source
 local effect = fluid.effect
@@ -10,57 +11,51 @@ local exports = {
 	world = (nil :: any) :: jecs.World,
 }
 
-function get_component<T>(entity: fluid.UsedAs<jecs.Entity?>, id: jecs.Entity<T>): T?
-	return if read(entity) then exports.world:get(read(entity), id) else nil
-end
-
-function use_entity_get<T>(entity: fluid.UsedAs<jecs.Entity?>, id: jecs.Entity<T>): () -> T?
-    local output = source() :: fluid.Source<T?>
+--- The value of a component or pair of an entity, nil if it is missing.
+function use_entity_get<T>(entity: fluid.UsedAs<jecs.Entity?>, id: jecs.Id<T>): () -> T?
+	local output = source() :: fluid.Source<T?>
+	local wildcard = jecs.IS_PAIR(id)
+		and (jecs.ECS_PAIR_FIRST(id) == jecs.Wildcard or jecs.ECS_PAIR_SECOND(id) == jecs.Wildcard)
 
 	effect(function()
-		local entity = read(entity)
-		output(get_component(entity, id))
-		local component = jecs.IS_PAIR(id) and jecs.pair_first(exports.world, id) or id
-		local second = jecs.IS
+		local world = exports.world
+		local subject = read(entity)
+		if not subject then
+			output(nil)
+			return
+		end
 
-		cleanup(exports.world:added(component, function(e, _, value)
-			if e == entity then
-				output(get_component(entity, id))
-			end
-		end))
-		cleanup(exports.world:changed(component, function(e, _, value)
-			if e == entity then
-				output(get_component(entity, id))
-			end
-		end))
-		cleanup(exports.world:removed(component, function(e, removed)
-			if e ~= entity then
-				return
-			end
-			if second == jecs.Wildcard and jecs.IS_PAIR(removed) then
-				local value = nil
-				local index = 0
+		local alive, pending = true, false
+		local function update()
+			output(if world:contains(subject) then world:get(subject, id) else nil)
+		end
 
-				while true do
-					local target = exports.world:target(e, component, index)
-					if not target then
-						break
-					end
-					index += 1
-
-					if target == jecs.pair_second(exports.world, removed) then
-						continue
-					end
-					value = exports.world:get(e, jecs.pair(component, target))
-					break
-				end
-				output(value)
-			else
-				if removed == id then
-					output(nil)
+		local removed
+		if wildcard then
+			-- another pair can match too, only after the removal is it known which
+			function removed()
+				if not pending then
+					pending = true
+					task.defer(function()
+						pending = false
+						if alive then
+							update()
+						end
+					end)
 				end
 			end
-		end))
+		else
+			function removed()
+				output(nil)
+			end
+		end
+
+		cleanup(function()
+			alive = false
+		end)
+		-- listen first, who reads the value can change it right away
+		cleanup(watch(world, subject, id, update, removed))
+		update()
 	end)
 
 	return output
