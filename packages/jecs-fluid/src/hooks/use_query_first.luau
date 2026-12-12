@@ -12,6 +12,41 @@ local effect = fluid.effect
 
 local exports = {}
 
+-- query_first with a predicator, without its call and varargs for each row. The predicator gets the same arguments
+local function first_match(query: any, predicator: (...any) -> boolean): jecs.Entity?
+	local count = #query.ids
+	if count > 3 then
+		return (query_first(query, predicator))
+	end
+	local iterator = query:iter()
+	if count == 0 then
+		for entity in iterator do
+			if predicator(entity) then
+				return entity
+			end
+		end
+	elseif count == 1 then
+		for entity, a in iterator do
+			if predicator(entity, a) then
+				return entity
+			end
+		end
+	elseif count == 2 then
+		for entity, a, b in iterator do
+			if predicator(entity, a, b) then
+				return entity
+			end
+		end
+	else
+		for entity, a, b, c in iterator do
+			if predicator(entity, a, b, c) then
+				return entity
+			end
+		end
+	end
+	return nil
+end
+
 --- The first entity that matches a query and, if there is one, the predicator. It is selected again when entities
 --- enter or leave the query, and with a predicator also when their values or the sources it reads change.
 function use_query_first<T...>(query: fluid.UsedAs<jecs.Query<T...>?>, predicator: ((entity: jecs.Entity, T...) -> boolean)?)
@@ -77,7 +112,7 @@ function use_query_first<T...>(query: fluid.UsedAs<jecs.Query<T...>?>, predicato
 		version()
 		local found = nil
 		if bound then
-			found = query_first(view(bound), predicator :: any)
+			found = if predicator then first_match(view(bound), predicator :: any) else query_first(view(bound))
 		end
 		current(found)
 	end)

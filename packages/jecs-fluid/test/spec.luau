@@ -366,6 +366,53 @@ test("C04/predicates-get-every-position", function()
 	quiet()
 end)
 
+test("C04/predicates-get-their-values-in-query-order", function()
+	-- up to 3 terms have a loop of their own, more go through query_first
+	for count = 0, 5 do
+		local world = setup()
+		local T = world:entity()
+		local ids = {}
+		for i = 1, count do
+			ids[i] = world:component()
+		end
+		local entities = {}
+		for n = 1, 4 do
+			local e = world:entity()
+			world:add(e, T)
+			for i, id in ids do
+				world:set(e, id, n * 10 + i)
+			end
+			entities[n] = e
+		end
+		local wanted = { [entities[2]] = true, [entities[3]] = true }
+		local expected
+		for e in world:query(table.unpack(ids)):with(T):iter() do
+			if wanted[e] then
+				expected = e
+				break
+			end
+		end
+		local seen = {}
+		local destroy, first = mount(function()
+			return hooks.use_query_first(world:query(table.unpack(ids)):with(T), function(e, ...)
+				seen[e] = table.pack(...)
+				return wanted[e] == true
+			end)
+		end)
+		eq(first(), expected, `{count} terms`)
+		eq(next(seen) ~= nil, true)
+		for e, args in seen do
+			local n = table.find(entities, e)
+			eq(args.n, count, `{count} terms`)
+			for i = 1, count do
+				eq(args[i], n * 10 + i)
+			end
+		end
+		destroy()
+		quiet()
+	end
+end)
+
 test("C05/relation-deletion-with-mounted-hooks", function()
 	for seed = 1, 20 do
 		local world = setup()

@@ -1,5 +1,5 @@
 {
-	"passed": 28,
+	"passed": 29,
 	"failed": 0,
 	"known_failures": 0,
 	"tests": [
@@ -16,6 +16,7 @@
 		{"id": "C01/unmount-leaves-other-queries-alone", "status": "pass"},
 		{"id": "C03/queries-without-terms", "status": "pass"},
 		{"id": "C04/predicates-get-every-position", "status": "pass"},
+		{"id": "C04/predicates-get-their-values-in-query-order", "status": "pass"},
 		{"id": "C05/relation-deletion-with-mounted-hooks", "status": "pass"},
 		{"id": "B06/wildcard-values-follow-the-world", "status": "pass"},
 		{"id": "B06/exact-pairs-ignore-other-targets", "status": "pass"},
