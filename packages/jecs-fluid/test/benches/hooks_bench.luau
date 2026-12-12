@@ -69,6 +69,22 @@ for _, count in { 100, 1000 } do
 	})
 end
 
+-- Multiple UI bindings can read the same component of one entity.
+for _, count in { 100, 1000, 3000 } do
+	table.insert(cases, {
+		`mount and unmount {count} shared hooks`,
+		function(impl)
+			local state = rows(impl, 1)
+			state.entities = table.create(count, state.entities[1])
+			return state
+		end,
+		function(impl, state)
+			mount_values(impl, state)
+			state.destroy()
+		end,
+	})
+end
+
 table.insert(cases, {
 	"mount a query of 3000 rows",
 	function(impl)
