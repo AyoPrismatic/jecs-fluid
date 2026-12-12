@@ -29,7 +29,9 @@ local function subscribe(world, component, entity, watcher: Watcher): () -> ()
 			if not list then
 				return
 			end
-			for _, other in list do
+			-- Each dispatch snapshots its own upper bound, including nested changes.
+			for i = 1, #list do
+				local other = list[i]
 				if not other.stopped and (other.id == id or (other.id == nil and IS_PAIR(id))) then
 					(other :: any)[kind]()
 				end
@@ -39,7 +41,8 @@ local function subscribe(world, component, entity, watcher: Watcher): () -> ()
 			dispatch("changed", subject, id)
 		end
 
-		hub = { watchers = watchers, count = 0 }
+		-- `dead` counts the stopped hooks that are still in a list
+		hub = { watchers = watchers, dead = {}, count = 0 }
 		components[component] = hub
 		hub.disconnects = {
 			world:added(component, changed),
@@ -50,10 +53,12 @@ local function subscribe(world, component, entity, watcher: Watcher): () -> ()
 		}
 	end
 
-	-- a dispatch that is running keeps its list
-	local list = if hub.watchers[entity] then table.clone(hub.watchers[entity]) else {}
+	local list = hub.watchers[entity]
+	if not list then
+		list = {}
+		hub.watchers[entity] = list
+	end
 	table.insert(list, watcher)
-	hub.watchers[entity] = list
 	hub.count += 1
 
 	return function()
@@ -61,11 +66,27 @@ local function subscribe(world, component, entity, watcher: Watcher): () -> ()
 			return
 		end
 		watcher.stopped = true
-
-		local rest = table.clone(hub.watchers[entity])
-		table.remove(rest, table.find(rest, watcher))
-		hub.watchers[entity] = if #rest > 0 then rest else nil
+		watcher.changed, watcher.removed = nothing, nothing -- frees what they hold while it is still listed
 		hub.count -= 1
+
+		-- a running dispatch keeps its list, so never remove in place: rebuild once over a quarter has stopped
+		local listed = hub.watchers[entity]
+		local dead = (hub.dead[entity] or 0) + 1
+		if dead * 4 <= #listed then
+			hub.dead[entity] = dead
+		else
+			local rest
+			if dead < #listed then
+				rest = table.create(#listed - dead)
+				for _, other in listed do
+					if not other.stopped then
+						table.insert(rest, other)
+					end
+				end
+			end
+			hub.watchers[entity] = rest
+			hub.dead[entity] = nil
+		end
 
 		if hub.count == 0 then
 			for _, disconnect in hub.disconnects do
