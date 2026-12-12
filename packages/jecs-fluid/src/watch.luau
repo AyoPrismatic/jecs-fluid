@@ -7,8 +7,8 @@ local jecs_utils = require(script.Parent.jecs_utils)
 local IS_PAIR, FIRST, SECOND = jecs.IS_PAIR, jecs.ECS_PAIR_FIRST, jecs.ECS_PAIR_SECOND
 local Wildcard = jecs.Wildcard
 
--- `id` is the id that is watched, nil stands for every pair of the component
-type Watcher = { id: any, changed: () -> (), removed: () -> (), stopped: boolean? }
+-- `id` is the id that is watched, nil matches every pair of the component, false marks a stopped hook
+type Watcher = { id: any, changed: () -> (), removed: () -> () }
 
 local worlds: { [any]: { [any]: any } } = {}
 
@@ -24,21 +24,35 @@ local function subscribe(world, component, entity, watcher: Watcher): () -> ()
 	local hub = components[component]
 	if not hub then
 		local watchers: { [any]: { Watcher } } = {}
-		local function dispatch(kind: string, subject, id)
+		local function dispatch(removing: boolean, subject, id)
 			local list = watchers[subject]
 			if not list then
 				return
 			end
+			if not list[2] then
+				local only = list[1]
+				if only.id == id or (only.id == nil and IS_PAIR(id)) then
+					(if removing then only.removed else only.changed)()
+				end
+				return
+			end
 			-- Each dispatch snapshots its own upper bound, including nested changes.
-			for i = 1, #list do
-				local other = list[i]
-				if not other.stopped and (other.id == id or (other.id == nil and IS_PAIR(id))) then
-					(other :: any)[kind]()
+			local length = #list
+			for i, other in list do
+				if i > length then
+					break
+				end
+				if other.id == id or (other.id == nil and IS_PAIR(id)) then
+					if removing then
+						other.removed()
+					else
+						other.changed()
+					end
 				end
 			end
 		end
 		local function changed(subject, id)
-			dispatch("changed", subject, id)
+			dispatch(false, subject, id)
 		end
 
 		-- `dead` counts the stopped hooks that are still in a list
@@ -48,7 +62,7 @@ local function subscribe(world, component, entity, watcher: Watcher): () -> ()
 			world:added(component, changed),
 			world:changed(component, changed),
 			world:removed(component, function(subject, id)
-				dispatch("removed", subject, id)
+				dispatch(true, subject, id)
 			end),
 		}
 	end
@@ -62,30 +76,31 @@ local function subscribe(world, component, entity, watcher: Watcher): () -> ()
 	hub.count += 1
 
 	return function()
-		if watcher.stopped then
+		if watcher.id == false then
 			return
 		end
-		watcher.stopped = true
+		watcher.id = false
 		watcher.changed, watcher.removed = nothing, nothing -- frees what they hold while it is still listed
 		hub.count -= 1
 
 		-- a running dispatch keeps its list, so never remove in place: rebuild once over a quarter has stopped
 		local listed = hub.watchers[entity]
-		local dead = (hub.dead[entity] or 0) + 1
-		if dead * 4 <= #listed then
-			hub.dead[entity] = dead
+		if not listed[2] then
+			hub.watchers[entity] = nil
 		else
-			local rest
-			if dead < #listed then
-				rest = table.create(#listed - dead)
+			local dead = (hub.dead[entity] or 0) + 1
+			if dead * 4 <= #listed then
+				hub.dead[entity] = dead
+			else
+				local rest = table.create(#listed - dead)
 				for _, other in listed do
-					if not other.stopped then
+					if other.id ~= false then
 						table.insert(rest, other)
 					end
 				end
+				hub.watchers[entity] = rest
+				hub.dead[entity] = nil
 			end
-			hub.watchers[entity] = rest
-			hub.dead[entity] = nil
 		end
 
 		if hub.count == 0 then
