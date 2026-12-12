@@ -1,5 +1,10 @@
 # Changelog
 
+## ayoprismatic/jecs-fluid 1.0.1
+
+- Reduced subscription, cleanup and dispatch costs for hooks watching the same entity and component.
+- Sped up predicate scans in `use_query_first` for queries with up to three terms.
+
 ## ayoprismatic/jecs-fluid 1.0.0
 
 Fork of `jonhdope/jecs-fluid@0.1.6` (9409fce) on `ayoprismatic/jecs`, `fluid` and `jecs-utils`. Same public API. Every

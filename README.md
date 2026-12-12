@@ -4,7 +4,7 @@
 > (`packages/jecs-fluid/test/spec.luau`). It is not affiliated with or endorsed by the upstream authors.
 >
 > ```toml
-> JecsFluid = "ayoprismatic/jecs-fluid@^1.0.0"
+> JecsFluid = "ayoprismatic/jecs-fluid@^1.0.1"
 > ```
 >
 > Every change is listed in [CHANGELOG.md](packages/jecs-fluid/CHANGELOG.md), licensing is in [LICENSE](packages/jecs-fluid/LICENSE).
