@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## ayoprismatic/jecs-fluid 1.0.2
 
 - Enabled strict checking and optimization level 2 in the hooks, tests and benchmarks.
 - Marked watcher dispatch and first-match predicate scans for native compilation.
