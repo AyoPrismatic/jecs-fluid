@@ -1,3 +1,6 @@
+--!strict
+--!optimize 2
+
 local fluid = require(script.Parent.Parent.fluid)
 local jecs = require(script.Parent.Parent.jecs)
 local jecs_utils = require(script.Parent.Parent.jecs_utils)
@@ -11,7 +14,7 @@ local effect = fluid.effect
 local exports = {}
 
 --- All entities that match a query. The source keeps one array and changes it, don't change or keep it.
-function use_query<T...>(query: fluid.UsedAs<jecs.Query<...any>?>?): () -> { jecs.Entity }
+local function use_query<T...>(query: fluid.UsedAs<jecs.Query<...any>?>?): () -> { jecs.Entity }
 	local entities = {} :: { jecs.Entity }
 	local rows = {} :: { [jecs.Entity]: number }
 
@@ -33,7 +36,7 @@ function use_query<T...>(query: fluid.UsedAs<jecs.Query<...any>?>?): () -> { jec
 	end
 
 	effect(function()
-		local bound = read(query)
+		local bound = read(query) :: jecs.Query<...any>?
 
 		table.clear(entities)
 		table.clear(rows)

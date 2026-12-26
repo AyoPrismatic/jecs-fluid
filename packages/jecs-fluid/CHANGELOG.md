@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Enabled strict checking and optimization level 2 in the hooks, tests and benchmarks.
+- Marked watcher dispatch and first-match predicate scans for native compilation.
+- Skipped redundant cleanup registration for exact component and pair reads. Wildcard reads still cancel deferred refreshes on disposal.
+
 ## ayoprismatic/jecs-fluid 1.0.1
 
 - Reduced subscription, cleanup and dispatch costs for hooks watching the same entity and component.

@@ -1,3 +1,6 @@
+--!strict
+--!optimize 2
+
 local fluid = require(script.Parent.Parent.fluid)
 local jecs = require(script.Parent.Parent.jecs)
 local watch = require(script.Parent.Parent.watch)
@@ -12,7 +15,7 @@ local exports = {
 }
 
 --- The first target of a relation of an entity.
-function use_target<T>(entity: fluid.UsedAs<jecs.Entity?>, relation: jecs.Id<T>)
+local function use_target<T>(entity: fluid.UsedAs<jecs.Entity?>, relation: jecs.Id<T>)
 	local output = source(nil :: jecs.Entity?)
 
 	effect(function()

@@ -1,3 +1,6 @@
+--!strict
+--!optimize 2
+
 local jecs = require(script.jecs)
 local jecs_utils = require(script.jecs_utils)
 

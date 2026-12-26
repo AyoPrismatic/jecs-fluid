@@ -1,12 +1,23 @@
---!nocheck
+--!strict
+--!optimize 2
+
 -- Random changes to a world. After the deferred work every hook has to agree with the world.
-return function(hooks, jecs, Fluid, flush, seeds)
+type Check = { name: string, read: () -> unknown, expected: () -> unknown }
+type View = {
+	checks: { Check },
+	list: () -> { number },
+	raw: () -> { number },
+	first: () -> number?,
+	chosen: () -> number?,
+}
+
+return function(hooks: any, jecs: any, Fluid: any, flush: () -> (), seeds: number)
 	local pair, W = jecs.pair, jecs.Wildcard
 	local failures = {}
 
 	for seed = 1, seeds do
 		local x = seed * 7919
-		local function rand(n)
+		local function rand(n: number)
 			x = (x * 1103515245 + 12345) % 2147483648
 			return (x // 65536) % n + 1
 		end
@@ -17,48 +28,50 @@ return function(hooks, jecs, Fluid, flush, seeds)
 		world:add(E, jecs.Exclusive)
 		local targets = { X, Y }
 
-		local entities = {}
+		local entities: { number } = {}
 		for i = 1, 4 do
 			entities[i] = world:entity()
 		end
 
 		local cached = world:query(A):without(Hidden):cached()
 		local related = world:query(pair(R, W))
-		local function big(_, value)
+		local function big(_, value: number)
 			return value >= 2
 		end
 
-		local function mount()
+		local values: { [string]: number } = { A = A, RX = pair(R, X), ["R*"] = pair(R, W), ["*X"] = pair(W, X) }
+		local tags: { [string]: number } = { T = T, ["R*"] = pair(R, W), ["*Y"] = pair(W, Y), EX = pair(E, X) }
+		local relations: { [string]: number } = { R = R, E = E }
+
+		local function mount(): (() -> (), View)
 			local watched = table.clone(entities)
 			return Fluid.root(function()
-				local checks = {}
+				local checks: { Check } = {}
 				for _, e in watched do
-					for name, id in
-						{ A = A, RX = pair(R, X), ["R*"] = pair(R, W), ["*X"] = pair(W, X) }
-					do
+					for name, id in values do
 						local got = hooks.use_entity_get(e, id)
 						table.insert(checks, {
-							`get {name} {e}`,
-							got,
-							function()
+							name = `get {name} {e}`,
+							read = got,
+							expected = function()
 								return if world:contains(e) then world:get(e, id) else nil
 							end,
 						})
 					end
-					for name, id in { T = T, ["R*"] = pair(R, W), ["*Y"] = pair(W, Y), EX = pair(E, X) } do
+					for name, id in tags do
 						table.insert(checks, {
-							`has {name} {e}`,
-							hooks.use_entity_has(e, id),
-							function()
+							name = `has {name} {e}`,
+							read = hooks.use_entity_has(e, id),
+							expected = function()
 								return world:contains(e) and world:has(e, id)
 							end,
 						})
 					end
-					for name, relation in { R = R, E = E } do
+					for name, relation in relations do
 						table.insert(checks, {
-							`target {name} {e}`,
-							hooks.use_target(e, relation),
-							function()
+							name = `target {name} {e}`,
+							read = hooks.use_target(e, relation),
+							expected = function()
 								return if world:contains(e) then world:target(e, relation) else nil
 							end,
 						})
@@ -78,7 +91,7 @@ return function(hooks, jecs, Fluid, flush, seeds)
 		local log = {}
 		local problem
 
-		local function matches(query)
+		local function matches(query): { number }
 			local found = {}
 			for e in world:query(table.unpack(query.ids)):without(table.unpack(query.filter_without or {})) do
 				table.insert(found, e)
@@ -86,7 +99,7 @@ return function(hooks, jecs, Fluid, flush, seeds)
 			table.sort(found)
 			return found
 		end
-		local function same(list, query)
+		local function same(list: { number }, query)
 			local copy = table.clone(list)
 			table.sort(copy)
 			local expected = matches(query)
@@ -100,11 +113,11 @@ return function(hooks, jecs, Fluid, flush, seeds)
 			end
 			return true
 		end
-		local function check()
+		local function check(): string?
 			for _, case in view.checks do
-				local got, expected = case[2](), case[3]()
+				local got, expected = case.read(), case.expected()
 				if got ~= expected then
-					return `{case[1]}: {got} instead of {expected}`
+					return `{case.name}: {got} instead of {expected}`
 				end
 			end
 			if not same(view.list(), cached) then
@@ -118,7 +131,7 @@ return function(hooks, jecs, Fluid, flush, seeds)
 				return `use_query_first: {first}`
 			end
 			local chosen = view.chosen()
-			local any = false
+			local any: boolean = false
 			for _, e in matches(cached) do
 				any = any or world:get(e, A) >= 2
 			end

@@ -1,4 +1,6 @@
---!nonstrict
+--!strict
+--!optimize 2
+
 -- Subscriptions of the entity hooks. jecs calls every listener of a component for every entity that has it, so
 -- here is one listener per world and component, and it finds the hooks of the entity.
 local jecs = require(script.Parent.jecs)
@@ -8,23 +10,35 @@ local IS_PAIR, FIRST, SECOND = jecs.IS_PAIR, jecs.ECS_PAIR_FIRST, jecs.ECS_PAIR_
 local Wildcard = jecs.Wildcard
 
 -- `id` is the id that is watched, nil matches every pair of the component, false marks a stopped hook
-type Watcher = { id: any, changed: () -> (), removed: () -> () }
+type Callback = () -> ()
+type Watcher = { id: jecs.Id? | false, changed: Callback, removed: Callback }
+type Hub = {
+	watchers: { [jecs.Entity]: { Watcher } },
+	dead: { [jecs.Entity]: number? },
+	count: number,
+	disconnects: { Callback },
+}
 
-local worlds: { [any]: { [any]: any } } = {}
+local worlds: { [jecs.World]: { [jecs.Id]: Hub? } } = {}
 
 local function nothing() end
 
-local function subscribe(world, component, entity, watcher: Watcher): () -> ()
+local function subscribe(world: jecs.World, component: jecs.Id, entity: jecs.Entity, watcher: Watcher): () -> ()
 	local components = worlds[world]
 	if not components then
 		components = {}
 		worlds[world] = components
 	end
 
-	local hub = components[component]
-	if not hub then
-		local watchers: { [any]: { Watcher } } = {}
-		local function dispatch(removing: boolean, subject, id)
+	local existing = components[component]
+	local hub: Hub
+	if existing then
+		hub = existing
+	else
+		local watchers: { [jecs.Entity]: { Watcher } } = {}
+
+		@native
+		local function dispatch(removing: boolean, subject: jecs.Entity, id: jecs.Id)
 			local list = watchers[subject]
 			if not list then
 				return
@@ -51,20 +65,19 @@ local function subscribe(world, component, entity, watcher: Watcher): () -> ()
 				end
 			end
 		end
-		local function changed(subject, id)
+		local function changed(subject: jecs.Entity, id: jecs.Id)
 			dispatch(false, subject, id)
 		end
 
 		-- `dead` counts the stopped hooks that are still in a list
-		hub = { watchers = watchers, dead = {}, count = 0 }
+		local disconnects = table.create(3) :: { Callback }
+		hub = { watchers = watchers, dead = {}, count = 0, disconnects = disconnects }
 		components[component] = hub
-		hub.disconnects = {
-			world:added(component, changed),
-			world:changed(component, changed),
-			world:removed(component, function(subject, id)
-				dispatch(true, subject, id)
-			end),
-		}
+		disconnects[1] = world:added(component, changed)
+		disconnects[2] = world:changed(component, changed)
+		disconnects[3] = world:removed(component, function(subject, id)
+			dispatch(true, subject, id)
+		end)
 	end
 
 	local list = hub.watchers[entity]
@@ -92,7 +105,7 @@ local function subscribe(world, component, entity, watcher: Watcher): () -> ()
 			if dead * 4 <= #listed then
 				hub.dead[entity] = dead
 			else
-				local rest = table.create(#listed - dead)
+				local rest = table.create(#listed - dead) :: { Watcher }
 				for _, other in listed do
 					if other.id ~= false then
 						table.insert(rest, other)
@@ -117,7 +130,13 @@ end
 
 --- Calls `changed` when `id` is added to the entity or changed, and `removed` before it is removed. `id` can be a
 --- pair, also with a wildcard. Returns a function that stops.
-local function watch(world, entity, id, changed: () -> (), removed: () -> ()): () -> ()
+local function watch(
+	world: jecs.World,
+	entity: jecs.Entity,
+	id: jecs.Id,
+	changed: Callback,
+	removed: Callback
+): () -> ()
 	if not IS_PAIR(id) then
 		return subscribe(world, id, entity, { id = id, changed = changed, removed = removed })
 	elseif FIRST(id) ~= Wildcard then
@@ -129,7 +148,7 @@ local function watch(world, entity, id, changed: () -> (), removed: () -> ()): (
 	-- pair(Wildcard, target): the relations are not known before the entity has them
 	local target = SECOND(id)
 	local stops: { () -> () } = {}
-	local known: { [any]: true } = {}
+	local known: { [jecs.Id]: true } = {}
 
 	local function discover()
 		if not world:contains(entity) then
@@ -139,11 +158,14 @@ local function watch(world, entity, id, changed: () -> (), removed: () -> ()): (
 			if IS_PAIR(actual) and SECOND(actual) == target and not known[actual] then
 				known[actual] = true
 				local relation = jecs.pair_first(world, actual)
-				table.insert(stops, subscribe(world, relation, entity, {
-					id = actual,
-					changed = nothing, -- the observer sees those
-					removed = removed,
-				}))
+				table.insert(
+					stops,
+					subscribe(world, relation, entity, {
+						id = actual,
+						changed = nothing, -- the observer sees those
+						removed = removed,
+					})
+				)
 			end
 		end
 	end

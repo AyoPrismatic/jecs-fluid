@@ -1,4 +1,6 @@
---!nocheck
+--!strict
+--!optimize 2
+
 -- Subscriptions of src/watch: order, and subscribing or stopping while a change is dispatched.
 -- From packages/jecs-fluid: `lune run test/watch`. SRC=<dir> tests another copy of the source.
 
@@ -19,8 +21,8 @@ local function setup()
 	local world = jecs.world()
 	local A, e = world:component(), world:entity()
 	world:set(e, A, 0)
-	local t = { world = world, A = A, e = e, log = {}, stops = {} }
-	function t.sub(name, fn)
+	local t = { world = world, A = A, e = e, log = {} :: { string }, stops = {} :: { [string]: () -> () } }
+	function t.sub(name: string, fn: (() -> ())?)
 		t.stops[name] = watch(world, e, A, function()
 			table.insert(t.log, name)
 			if fn then

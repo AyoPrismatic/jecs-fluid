@@ -1,4 +1,6 @@
---!nocheck
+--!strict
+--!optimize 2
+
 -- Run with BASE=<original src directory> lune run test/benches/dispatch_bench.
 local H = require("../harness")
 local process = require("@lune/process")
@@ -9,12 +11,13 @@ local function load(dir)
 	local root = H.tree(dir, "jecs-fluid", packages)
 	return { watch = H.require(root.watch), jecs = H.require(packages.jecs) }
 end
-local cases = {}
-local previousStops = {}
+type Impl = typeof(load("src"))
+local cases: { H.BenchCase<Impl, () -> ()> } = {}
+local previousStops: { () -> () } = {}
 for _, count in { 1, 10, 1000, 2000 } do
 	table.insert(cases, {
-		if count == 2000 then "dispatch 1000 of 2000 after stops" else `dispatch {count} active`,
-		function(impl)
+		name = if count == 2000 then "dispatch 1000 of 2000 after stops" else `dispatch {count} active`,
+		setup = function(impl)
 			-- Dispose the previous sample outside the timed region.
 			for _, stop in previousStops do
 				stop()
@@ -22,7 +25,7 @@ for _, count in { 1, 10, 1000, 2000 } do
 			local world = impl.jecs.world()
 			local e, a = world:entity(), world:component()
 			world:set(e, a, 0)
-			local stops = {}
+			local stops: { () -> () } = {}
 			previousStops = stops
 			local hits = 0
 			local function hit()
@@ -44,7 +47,7 @@ for _, count in { 1, 10, 1000, 2000 } do
 				assert(hits == writes * math.min(count, 1000))
 			end
 		end,
-		function(_, run)
+		run = function(_, run)
 			run()
 		end,
 	})

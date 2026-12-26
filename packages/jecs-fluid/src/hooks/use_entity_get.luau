@@ -1,3 +1,6 @@
+--!strict
+--!optimize 2
+
 local fluid = require(script.Parent.Parent.fluid)
 local jecs = require(script.Parent.Parent.jecs)
 local watch = require(script.Parent.Parent.watch)
@@ -12,7 +15,7 @@ local exports = {
 }
 
 --- The value of a component or pair of an entity, nil if it is missing.
-function use_entity_get<T>(entity: fluid.UsedAs<jecs.Entity?>, id: jecs.Id<T>): () -> T?
+local function use_entity_get<T>(entity: fluid.UsedAs<jecs.Entity?>, id: jecs.Id<T>): () -> T?
 	local output = source() :: fluid.Source<T?>
 	local wildcard = jecs.IS_PAIR(id)
 		and (jecs.ECS_PAIR_FIRST(id) == jecs.Wildcard or jecs.ECS_PAIR_SECOND(id) == jecs.Wildcard)
@@ -25,13 +28,16 @@ function use_entity_get<T>(entity: fluid.UsedAs<jecs.Entity?>, id: jecs.Id<T>): 
 			return
 		end
 
-		local alive, pending = true, false
 		local function update()
 			output(if world:contains(subject) then world:get(subject, id) else nil)
 		end
 
-		local removed
+		local removed: () -> ()
 		if wildcard then
+			local alive, pending = true, false
+			cleanup(function()
+				alive = false
+			end)
 			-- another pair can match too, only after the removal is it known which
 			function removed()
 				if not pending then
@@ -50,9 +56,6 @@ function use_entity_get<T>(entity: fluid.UsedAs<jecs.Entity?>, id: jecs.Id<T>): 
 			end
 		end
 
-		cleanup(function()
-			alive = false
-		end)
 		-- listen first, who reads the value can change it right away
 		cleanup(watch(world, subject, id, update, removed))
 		update()

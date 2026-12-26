@@ -1,3 +1,6 @@
+--!strict
+--!optimize 2
+
 local fluid = require(script.Parent.Parent.fluid)
 
 export type Action = fluid.Action

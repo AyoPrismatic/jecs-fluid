@@ -1,3 +1,6 @@
+--!strict
+--!optimize 2
+
 local jecs = require(script.Parent.Parent.jecs)
 
 export type World = jecs.World

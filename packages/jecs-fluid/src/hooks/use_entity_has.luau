@@ -1,3 +1,6 @@
+--!strict
+--!optimize 2
+
 local fluid = require(script.Parent.Parent.fluid)
 local jecs = require(script.Parent.Parent.jecs)
 local watch = require(script.Parent.Parent.watch)
@@ -12,7 +15,7 @@ local exports = {
 }
 
 --- Whether an entity has a tag, component or pair.
-function use_entity_has(entity: fluid.UsedAs<jecs.Entity?>, id: jecs.Id<any>)
+local function use_entity_has(entity: fluid.UsedAs<jecs.Entity?>, id: jecs.Id<any>)
 	local output = source(false)
 
 	effect(function()

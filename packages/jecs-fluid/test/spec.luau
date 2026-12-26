@@ -1,4 +1,6 @@
---!nocheck
+--!strict
+--!optimize 2
+
 -- Jecs Fluid spec. Run from packages/jecs-fluid after `wally install`: `lune run test/spec` (optional arg: id filter).
 -- SRC=<dir> tests another copy of the source. There is no upstream suite. Results: test/tests.json.
 
@@ -42,15 +44,14 @@ local function quiet()
 end
 
 test("api/every-hook-has-both-names", function()
-	for snake, camel in
-		{
-			use_entity_get = "useEntityGet",
-			use_entity_has = "useEntityHas",
-			use_query_first = "useQueryFirst",
-			use_query = "useQuery",
-			use_target = "useTarget",
-		}
-	do
+	local names: { [string]: string } = {
+		use_entity_get = "useEntityGet",
+		use_entity_has = "useEntityHas",
+		use_query_first = "useQueryFirst",
+		use_query = "useQuery",
+		use_target = "useTarget",
+	}
+	for snake, camel in names do
 		eq(type(hooks[snake]), "function")
 		eq(hooks[camel], hooks[snake])
 	end
@@ -402,7 +403,7 @@ test("C04/predicates-get-their-values-in-query-order", function()
 		eq(first(), expected, `{count} terms`)
 		eq(next(seen) ~= nil, true)
 		for e, args in seen do
-			local n = table.find(entities, e)
+			local n = assert(table.find(entities, e))
 			eq(args.n, count, `{count} terms`)
 			for i = 1, count do
 				eq(args[i], n * 10 + i)
@@ -417,7 +418,7 @@ test("C05/relation-deletion-with-mounted-hooks", function()
 	for seed = 1, 20 do
 		local world = setup()
 		local x = seed * 7919
-		local function rand(n)
+		local function rand(n: number)
 			x = (x * 1103515245 + 12345) % 2147483648
 			return (x // 65536) % n + 1
 		end
@@ -484,7 +485,15 @@ test("B06/wildcard-values-follow-the-world", function()
 	flush()
 	eq(by_target(), nil)
 	eq(by_relation(), nil)
+
+	-- Disposal must cancel a pending wildcard refresh, even if a new pair appears.
+	world:set(e, pair(R, a), 42)
+	world:remove(e, pair(R, a))
 	destroy()
+	world:set(e, pair(R, a), 43)
+	flush()
+	eq(by_target(), 42)
+	eq(by_relation(), 42)
 	quiet()
 end)
 
@@ -503,7 +512,11 @@ test("B06/exact-pairs-ignore-other-targets", function()
 	eq(value(), 1)
 	world:remove(e, pair(R, a))
 	eq(value(), nil)
+	world:set(e, pair(R, a), 3)
 	destroy()
+	world:remove(e, pair(R, a))
+	flush()
+	eq(value(), 3)
 	quiet()
 end)
 
@@ -558,12 +571,9 @@ test("B08/hooks-do-not-reset-your-iteration", function()
 	for e in query do
 		table.insert(seen, e)
 		if #seen == 2 then
-			table.insert(
-				destroys,
-				(mount(function()
-					return hooks.use_query(query), hooks.use_query_first(query)
-				end))
-			)
+			table.insert(destroys, (mount(function()
+				return hooks.use_query(query), hooks.use_query_first(query)
+			end)))
 		end
 		if #seen > 3 then
 			break
@@ -692,17 +702,17 @@ test("P01/unmounting-during-a-change", function()
 	local world = setup()
 	local A = world:component()
 	local e = world:entity()
-	local inner_destroy, outer_value, second
-	local destroy = mount(function()
-		outer_value = hooks.use_entity_get(e, A)
-		inner_destroy, second = mount(function()
+	local destroy, outer_value, second = mount(function()
+		local value = hooks.use_entity_get(e, A)
+		local inner_destroy, inner_value = mount(function()
 			return hooks.use_entity_get(e, A)
 		end)
 		Fluid.effect(function()
-			if outer_value() == 1 then
+			if value() == 1 then
 				inner_destroy()
 			end
 		end)
+		return value, inner_value
 	end)
 	world:set(e, A, 1)
 	eq(outer_value(), 1)

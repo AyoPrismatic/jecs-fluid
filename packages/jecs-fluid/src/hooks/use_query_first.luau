@@ -1,3 +1,6 @@
+--!strict
+--!optimize 2
+
 local fluid = require(script.Parent.Parent.fluid)
 local jecs = require(script.Parent.Parent.jecs)
 local jecs_utils = require(script.Parent.Parent.jecs_utils)
@@ -13,7 +16,8 @@ local effect = fluid.effect
 local exports = {}
 
 -- query_first with a predicator, without its call and varargs for each row. The predicator gets the same arguments
-local function first_match(query: any, predicator: (...any) -> boolean): jecs.Entity?
+@native
+local function first_match(query: jecs.Query<...any>, predicator: (...any) -> boolean): jecs.Entity?
 	local count = #query.ids
 	if count > 3 then
 		return (query_first(query, predicator))
@@ -49,11 +53,14 @@ end
 
 --- The first entity that matches a query and, if there is one, the predicator. It is selected again when entities
 --- enter or leave the query, and with a predicator also when their values or the sources it reads change.
-function use_query_first<T...>(query: fluid.UsedAs<jecs.Query<T...>?>, predicator: ((entity: jecs.Entity, T...) -> boolean)?)
+local function use_query_first<T...>(
+	query: fluid.UsedAs<jecs.Query<T...>?>,
+	predicator: ((entity: jecs.Entity, T...) -> boolean)?
+)
 	local current = source(nil :: jecs.Entity?)
 	local version = source(0)
 	local revision = 0
-	local bound: any = nil
+	local bound: jecs.Query<T...>? = nil
 
 	local function select_again()
 		revision += 1
@@ -62,7 +69,7 @@ function use_query_first<T...>(query: fluid.UsedAs<jecs.Query<T...>?>, predicato
 
 	-- listens
 	effect(function()
-		local queried = read(query) :: any
+		local queried = read(query) :: jecs.Query<T...>?
 		bound = queried
 
 		if queried then
